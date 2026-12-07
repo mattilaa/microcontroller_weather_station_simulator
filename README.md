@@ -224,6 +224,7 @@ listens on port 5000; each datagram is one command:
 | `advance MINUTES` | fast-forwards the simulation instantly (10…4320 minutes), logging the records |
 | `speed [N]` | shows or sets the simulation speed (1…72000) |
 | `scenario [name]` | shows or sets the weather scenario; `scenarios` lists them |
+| `ble` | lists commands for the simulated BLE peripheral |
 | `ping` | `pong` |
 | `help` | the list of commands |
 
@@ -234,6 +235,42 @@ echo weather | nc -u -w1 127.0.0.1 5555
 ```
 
 The firmware keeps the last 256 records (42.7 simulated hours) in its log.
+
+### Simulated BLE
+
+The QEMU firmware models a BLE weather peripheral over the existing UDP service.
+Clients use the `ble` commands to discover `weather-station`, connect, and
+read the live sensor JSON. The peripheral supports one active connection at
+a time. Each successful connection returns a fresh session ID. The link
+expires after two seconds without a successful sensor read, independent of
+the weather simulation speed.
+
+| Command | Behavior |
+|---------|----------|
+| `ble scan` | returns `ok ble scan weather-station` or `ok ble scan none` |
+| `ble connect weather-station` | returns `ok ble connected ID`, or an error if unavailable or already connected |
+| `ble read ID` | returns the same JSON as `weather` and refreshes the link deadline |
+| `ble disconnect ID` | closes the active connection |
+| `ble fault unavailable` | removes the peripheral from scan results, drops any active link, and refuses new connections |
+| `ble fault timeout` | suppresses the reply to the next valid connect or read; a timed-out connect creates no session |
+| `ble fault drop` | cuts the active link immediately and allows a new connection |
+| `ble fault clear` | restores availability and clears a pending timeout |
+
+A read after a drop or idle expiry returns `error: BLE link lost`. Connect
+again and use the new ID to resume reading. With the QEMU `run` target active,
+try a connect and read from the repository root.
+
+```python
+from tools.weather_tool import WeatherClient
+
+client = WeatherClient(retries=1)
+with client.socket:
+    print(client.command("ble scan").strip())
+    reply = client.command("ble connect weather-station")
+    session = reply.split()[-1]
+    print(client.command(f"ble read {session}"))
+    client.command(f"ble disconnect {session}")
+```
 
 ## Importing and plotting the data
 
@@ -339,6 +376,7 @@ UART and over Ethernet:
 | `scenarios.robot` | each scenario's character over a simulated day (heat, cold high pressure, storm cirrus first then low/gales/rain/veering, thunderstorm anvil cirrus first then cumulonimbus/cloudbursts), the boot switch, the commands and the console key |
 | `tools.robot` | `weather_tool.py demo` and `record` end to end (QEMU, import over UDP, plot), recording at 72000× without losing records, and replotting a CSV |
 | `ethernet.robot` | gratuitous ARP, ARP replies, ping (incl. large and 40 in a row), UDP commands, dropping corrupted or misaddressed packets |
+| `ble.robot` | simulated BLE discovery and reads, connection refusal, timeouts, drops, and reconnection |
 | `image.robot` | load address, no RTTI, exception, heap or guard symbols, empty `.init_array`, flash size budget, RAM within 32 KiB, `.data` loaded from flash |
 
 For Ethernet, `tests/libraries/network_peer.py` acts as a second host. QEMU's `dgram`
@@ -360,6 +398,7 @@ The pytest sensor suites in `tests/sensors/` share QEMU fixtures in `conftest.py
 | `test_live_readings.py` | live sensor range, resolution, and noise |
 | `test_scenarios.py` | summer and winter readings with the boot scenario switch |
 | `test_weather_log.py` | ten-minute records, rain bucket increments, the midnight reset, and wind gusts |
+| `test_ble.py` | simulated BLE reads, connection refusal, connect and read timeouts, link expiry, and reconnection |
 
 After building the firmware and installing `tests/requirements.txt`, run these
 commands from the repository root.

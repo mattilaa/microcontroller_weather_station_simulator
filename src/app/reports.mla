@@ -97,6 +97,21 @@ pub fn write_json(out: ptr<u8>, reading: ptr<Reading>) -> void {
     }
 }
 
+pub fn write_latest_weather(out: ptr<u8>, station: ptr<Station>) -> void {
+    unsafe {
+        if !(*station)._has_reading {
+            write_text(out, "error: no reading yet\n");
+            return;
+        }
+        write_json(out, &mut (*station)._latest);
+        write_text(out, ",\"speed\":");
+        write_int(out, i64((*station)._speed));
+        write_text(out, ",\"scenario\":\"");
+        write_text(out, (*(*station)._model._scenario).name);
+        write_text(out, "\"}\n");
+    }
+}
+
 pub fn write_csv_row(out: ptr<u8>, sequence: u32, reading: ptr<Reading>) -> void {
     unsafe {
         write_int(out, i64(sequence));

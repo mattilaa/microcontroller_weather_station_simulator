@@ -1,4 +1,6 @@
 // Application protocol over the MLang network stack and bounded output streams.
+mod app::ble;
+use app::ble::*;
 mod util::text;
 use util::text::*;
 mod app::reports;
@@ -54,15 +56,10 @@ pub fn handle_command(station: ptr<Station>, data: ptr<u8>, size: u64, out: ptr<
         while size > 0 && (app_byte_at(data, size - 1) == 10 || app_byte_at(data, size - 1) == 13 || app_byte_at(data, size - 1) == 32) { size -= 1;
         }
         if equals(data, size, "weather") {
-            if (*station)._has_reading {
-                write_json(out, &mut (*station)._latest);
-                write_text(out, ",\"speed\":");
-                write_int(out, i64((*station)._speed));
-                write_text(out, ",\"scenario\":\"");
-                write_text(out, (*(*station)._model._scenario).name);
-                write_text(out, "\"}\n");
-            } else { write_text(out, "error: no reading yet\n");
-            }
+            write_latest_weather(out, station);
+        } else if equals(data, size, "ble") || starts_with(data, size, "ble ") {
+            let prefix: u64 = size == 3 ? 3 : 4;
+            handle_ble(station, data + prefix, size - prefix, out);
         } else if starts_with(data, size, "time ") {
             let minute: i32 = parse_clock(data, size, 5);
             if minute < 0 { write_text(out, "error: expected time HH:MM\n");
@@ -134,7 +131,7 @@ pub fn handle_command(station: ptr<Station>, data: ptr<u8>, size: u64, out: ptr<
             }
         } else if equals(data, size, "ping") { write_text(out, "pong\n");
         }
-        else if equals(data, size, "help") { write_text(out, "commands: weather, time HH:MM, log [sequence], advance <minutes>, speed [N], scenario [name], scenarios, ping, help\n");
+        else if equals(data, size, "help") { write_text(out, "commands: weather, time HH:MM, log [sequence], advance <minutes>, speed [N], scenario [name], scenarios, ble, ping, help\n");
         }
         else { write_text(out, "error: unknown command\n");
         }

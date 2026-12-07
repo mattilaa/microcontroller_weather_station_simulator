@@ -1,0 +1,105 @@
+// Simulated BLE peripheral carried by the QEMU weather UDP service.
+mod app::reports;
+use app::reports::*;
+mod app::weather_station;
+use app::weather_station::*;
+mod hal::hardware;
+use hal::hardware::*;
+mod util::text;
+use util::text::*;
+
+struct BleLink {
+    var session: i32;
+    var expires_at: u64;
+    var lost: bool;
+    var unavailable: bool;
+    var timeout_next: bool;
+};
+
+var link: BleLink;
+
+fn refresh_link(now: u64) -> void {
+    link.expires_at = now + 2000;
+}
+
+fn lose_link() -> void {
+    if link.expires_at != 0 {
+        link.expires_at = 0;
+        link.lost = true;
+    }
+}
+
+fn consume_timeout() -> bool {
+    let pending: bool = link.timeout_next;
+    link.timeout_next = false;
+    return pending;
+}
+
+fn ble_connect(data: ptr<u8>, size: u64, out: ptr<u8>, now: u64) -> void {
+    unsafe {
+        if !equals(data, size, "connect weather-station") || link.unavailable {
+            write_text(out, "error: BLE device unavailable\n");
+        } else if link.expires_at != 0 {
+            write_text(out, "error: BLE already connected\n");
+        } else if !consume_timeout() {
+            // The text protocol accepts up to nine session ID digits.
+            link.session = link.session % 999999999 + 1;
+            link.lost = false;
+            refresh_link(now);
+            write_text(out, "ok ble connected ");
+            write_int(out, i64(link.session));
+            write_text(out, "\n");
+        }
+    }
+}
+
+fn ble_access(station: ptr<Station>, session: i32, out: ptr<u8>, now: u64, disconnect: bool) -> void {
+    unsafe {
+        if session <= 0 {
+            write_text(out, "error: expected BLE session ID\n");
+        } else if session != link.session {
+            write_text(out, "error: BLE not connected\n");
+        } else if link.expires_at == 0 {
+            write_text(out, link.lost ? "error: BLE link lost\n" : "error: BLE not connected\n");
+        } else if disconnect {
+            link.expires_at = 0;
+            write_text(out, "ok ble disconnected\n");
+        } else if !consume_timeout() {
+            refresh_link(now);
+            write_latest_weather(out, station);
+        }
+    }
+}
+
+pub fn handle_ble(station: ptr<Station>, data: ptr<u8>, size: u64, out: ptr<u8>) -> void {
+    unsafe {
+        let now: u64 = timer_millis();
+        if now >= link.expires_at { lose_link(); }
+
+        if equals(data, size, "scan") {
+            write_text(out, link.unavailable ? "ok ble scan none\n" : "ok ble scan weather-station\n");
+        } else if starts_with(data, size, "connect ") {
+            ble_connect(data, size, out, now);
+        } else if starts_with(data, size, "read ") {
+            ble_access(station, parse_number(data, size, 5), out, now, false);
+        } else if starts_with(data, size, "disconnect ") {
+            ble_access(station, parse_number(data, size, 11), out, now, true);
+        } else if equals(data, size, "fault unavailable") {
+            lose_link();
+            link.unavailable = true;
+            write_text(out, "ok ble fault unavailable\n");
+        } else if equals(data, size, "fault timeout") {
+            link.timeout_next = true;
+            write_text(out, "ok ble fault timeout\n");
+        } else if equals(data, size, "fault drop") {
+            lose_link();
+            write_text(out, "ok ble fault drop\n");
+        } else if equals(data, size, "fault clear") {
+            link.unavailable = false;
+            link.timeout_next = false;
+            write_text(out, "ok ble fault clear\n");
+        } else {
+            write_text(out, "commands: ble scan, ble connect <device>, ble read <session>, ble disconnect <session>, ble fault <unavailable|timeout|drop|clear>\n");
+        }
+    }
+}

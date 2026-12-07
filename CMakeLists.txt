@@ -97,7 +97,7 @@ if(QEMU)
         COMMENT "QEMU waiting for debugger on :1234")
 endif()
 
-# ---- Robot Framework tests ------------------------------------------------
+# ---- Tests ----------------------------------------------------------------
 # ctest --test-dir build --output-on-failure
 # Uses the active virtualenv first (pip install -r tests/requirements.txt).
 enable_testing()
@@ -118,5 +118,10 @@ if(Python3_FOUND AND QEMU)
                 --outputdir ${CMAKE_CURRENT_BINARY_DIR}/robot
                 --consolecolors off
                 ${CMAKE_CURRENT_SOURCE_DIR}/tests
+        WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
+    add_test(NAME qemu_sensors
+        COMMAND ${CMAKE_COMMAND} -E env
+                "FIRMWARE=$<TARGET_FILE:firmware>" "QEMU=${QEMU}"
+                ${Python3_EXECUTABLE} -m pytest -q tests/sensors
         WORKING_DIRECTORY ${CMAKE_CURRENT_SOURCE_DIR})
 endif()

@@ -352,6 +352,25 @@ and log wraparound with exact sequence and packed-value checks. `ctest` runs the
 alongside Robot; the helper builds the host runtime in the MLang checkout. They
 can also be run with `python tools/test_mlang.py`.
 
+The pytest sensor suites in `tests/sensors/` share QEMU fixtures in `conftest.py`.
+
+| Suite | Covers |
+|-------|--------|
+| `test_uart.py` | successive sensor samples on the UART |
+| `test_live_readings.py` | live sensor range, resolution, and noise |
+| `test_scenarios.py` | summer and winter readings with the boot scenario switch |
+| `test_weather_log.py` | ten-minute records, rain bucket increments, the midnight reset, and wind gusts |
+
+After building the firmware and installing `tests/requirements.txt`, run these
+commands from the repository root.
+
+```sh
+python -m pytest -q tests/sensors                     # all sensor suites
+python -m pytest -q tests/sensors/test_weather_log.py # one sensor suite
+```
+
+Set `FIRMWARE` to test a different ELF or `QEMU` to use a different QEMU executable.
+
 Run `ctest --test-dir build --output-on-failure` with the virtual environment
 active. Robot reports are written to `build/robot/log.html`; commands for
 individual suites and tests are in the [command reference](#command-reference).
@@ -364,7 +383,7 @@ individual suites and tests are in the [command reference](#command-reference).
 |---------|------|--------------|
 | `lint`  | 1    | Python syntax checks and a Robot Framework dry run |
 | `build` | 8    | host {Linux x64, Linux arm64} × {GCC, clang} × {Debug, Release}, built with `-DFIRMWARE_WERROR=ON`; runs portable MLang unit tests once and uploads the firmware as an artifact |
-| `test`  | 8    | the same matrix; downloads the matching firmware and runs the Robot suites under QEMU, with no compiler installed |
+| `test`  | 8    | the same matrix; downloads the matching firmware and runs the Robot and pytest suites under QEMU, with no compiler installed |
 
 MLang emits the complete firmware object, including startup and ABI assembly.
 The GNU/Clang drivers link that object without compiling C++ firmware code. GCC on the x64 host is the `g++-aarch64-linux-gnu` cross compiler. On the arm64 host it's

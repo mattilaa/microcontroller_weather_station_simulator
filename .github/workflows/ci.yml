@@ -17,7 +17,7 @@ concurrency:
 #                  ├─ build (host × toolchain × build type) ── test (same matrix)
 #
 # The build stage compiles and uploads the firmware; the test stage downloads
-# that exact image and runs the Robot Framework suites under QEMU on the same
+# that exact image and runs the test suites under QEMU on the same
 # host architecture. The two matrices must stay identical.
 
 jobs:
@@ -39,7 +39,7 @@ jobs:
         run: pip install -r tests/requirements.txt
 
       - name: Check Python syntax
-        run: python -m compileall -q tools tests/libraries
+        run: python -m compileall -q tools tests
 
       - name: Validate Robot Framework suites (dry run)
         run: |
@@ -169,6 +169,11 @@ jobs:
             --xunit xunit.xml \
             --consolecolors off \
             tests
+
+      - name: Run pytest sensor suite
+        env:
+          FIRMWARE: build/firmware.elf
+        run: python -m pytest -q tests/sensors
 
       - name: Upload test results
         if: always()
